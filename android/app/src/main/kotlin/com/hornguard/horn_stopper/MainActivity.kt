@@ -1,97 +1,82 @@
 package com.hornguard.horn_stopper
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import android.media.AudioAttributes
+import android.graphics.Color
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
-import android.os.SystemClock
+import android.os.Bundle
 import android.view.KeyEvent
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
-import kotlin.math.roundToInt
 
 class MainActivity : FlutterActivity() {
-    companion object {
-        private const val CHANNEL = "com.hornguard/audio"
+  private val CHANNEL = "com.hornguard/audio"
+  private var audioFocusRequest: AudioFocusRequest? = null
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val channel = NotificationChannel(
+        "horn_guard_alerts",
+        "Horn Guard Alerts",
+        NotificationManager.IMPORTANCE_HIGH
+      ).apply {
+        enableLights(true)
+        lightColor = Color.RED
+        enableVibration(true)
+      }
+      val notificationManager =
+        getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+      notificationManager.createNotificationChannel(channel)
     }
+  }
 
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
-            .setMethodCallHandler { call, result ->
-                when (call.method) {
-                    "pauseMedia" -> {
-                        pauseMedia()
-                        result.success(true)
-                    }
-                    "setVolume" -> {
-                        val level = call.argument<Double>("level")
-                        if (level == null) {
-                            result.error("INVALID_ARGUMENT", "Missing 'level' argument", null)
-                        } else {
-                            setVolume(level)
-                            result.success(true)
-                        }
-                    }
-                    else -> result.notImplemented()
-                }
-            }
-    }
-
-    private fun pauseMedia() {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_LOSS)
-                .setAudioAttributes(
-                    AudioAttributes.Builder()
-                        .setUsage(AudioAttributes.USAGE_MEDIA)
-                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
-                        .build()
-                )
-                .setOnAudioFocusChangeListener { }
-                .build()
-            audioManager.requestAudioFocus(focusRequest)
-            audioManager.abandonAudioFocusRequest(focusRequest)
-        } else {
-            @Suppress("DEPRECATION")
-            val focusListener = AudioManager.OnAudioFocusChangeListener { }
-            @Suppress("DEPRECATION")
-            audioManager.requestAudioFocus(
-                focusListener,
+  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+    super.configureFlutterEngine(flutterEngine)
+    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
+      .setMethodCallHandler { call, result ->
+        val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        when (call.method) {
+          "pauseMedia" -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+              val focusReq =
+                AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).build()
+              audioFocusRequest = focusReq
+              am.requestAudioFocus(focusReq)
+              am.abandonAudioFocusRequest(focusReq)
+            } else {
+              @Suppress("DEPRECATION")
+              am.requestAudioFocus(
+                null,
                 AudioManager.STREAM_MUSIC,
-                AudioManager.AUDIOFOCUS_LOSS
-            )
-            @Suppress("DEPRECATION")
-            audioManager.abandonAudioFocus(focusListener)
+                AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+              )
+              @Suppress("DEPRECATION")
+              am.abandonAudioFocus(null)
+            }
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            result.success(true)
+          }
+          "resumeMedia" -> {
+            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+            result.success(true)
+          }
+          else -> result.notImplemented()
         }
+      }
+  }
 
-        val eventTime = SystemClock.uptimeMillis()
-        val downIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-            putExtra(
-                Intent.EXTRA_KEY_EVENT,
-                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
-            )
-        }
-        sendBroadcast(downIntent)
-
-        val upIntent = Intent(Intent.ACTION_MEDIA_BUTTON).apply {
-            putExtra(
-                Intent.EXTRA_KEY_EVENT,
-                KeyEvent(eventTime, eventTime, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
-            )
-        }
-        sendBroadcast(upIntent)
-    }
-
-    private fun setVolume(level: Double) {
-        val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        val maxVolume = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        val targetVolume = (level.coerceIn(0.0, 1.0) * maxVolume).roundToInt()
-        audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, targetVolume, 0)
-    }
+  private fun sendMediaKey(keyCode: Int) {
+    val down = Intent(Intent.ACTION_MEDIA_BUTTON)
+      .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+    val up = Intent(Intent.ACTION_MEDIA_BUTTON)
+      .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_UP, keyCode))
+    sendOrderedBroadcast(down, null)
+    sendOrderedBroadcast(up, null)
+  }
 }
