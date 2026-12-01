@@ -33,11 +33,15 @@ jobs:
         with:
           gradle-version: '8.3'
 
-      - name: Ensure Gradle wrapper jar exists
-        working-directory: android
+      - name: Ensure Gradle wrapper exists
         run: |
-          if [ ! -f gradle/wrapper/gradle-wrapper.jar ]; then
-            gradle wrapper --gradle-version 8.3
+          if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/gradlew ]; then
+            mkdir -p /tmp/gw
+            (cd /tmp/gw && gradle wrapper --gradle-version 8.3)
+            mkdir -p android/gradle/wrapper
+            cp /tmp/gw/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+            cp /tmp/gw/gradlew android/gradlew
+            chmod +x android/gradlew
           fi
 
       - name: Download YAMNet TFLite model
