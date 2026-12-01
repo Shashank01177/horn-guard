@@ -5,7 +5,10 @@ import 'dart:typed_data';
 import '../models/audio_trigger.dart';
 
 class AudioMatcher {
+  static const int _maxHistorySamples = 16000 * 5; // 5 seconds at 16kHz
+
   final Map<String, Float32List> _triggerBuffers;
+  final List<double> _rollingHistory = <double>[];
 
   AudioMatcher._(this._triggerBuffers);
 
@@ -17,33 +20,72 @@ class AudioMatcher {
         continue;
       }
 
-      final File file = File(trigger.filePath);
+      final File file = File(trigger.audioFilePath);
       if (!await file.exists()) {
         continue;
       }
 
-      final Uint8List bytes = await file.readAsBytes();
-      final int sampleCount = bytes.length ~/ 2;
+      final Uint8List rawBytes = await file.readAsBytes();
+      // Skip 44-byte RIFF/WAV header if present.
+      final int headerOffset =
+          rawBytes.length > 44 &&
+                  rawBytes[0] == 0x52 && // R
+                  rawBytes[1] == 0x49 && // I
+                  rawBytes[2] == 0x46 && // F
+                  rawBytes[3] == 0x46    // F
+              ? 44
+              : 0;
+
+      final int pcmByteLength = rawBytes.length - headerOffset;
+      final int sampleCount = pcmByteLength ~/ 2;
       if (sampleCount == 0) {
         continue;
       }
 
-      final ByteData byteData = ByteData.sublistView(bytes);
+      final ByteData byteData = ByteData.sublistView(rawBytes, headerOffset);
       final Float32List samples = Float32List(sampleCount);
       for (int i = 0; i < sampleCount; i++) {
         samples[i] = byteData.getInt16(i * 2, Endian.little) / 32768.0;
       }
 
-      buffers[trigger.id] = samples;
+      buffers[trigger.id] = _trimSilence(samples);
     }
 
     return AudioMatcher._(buffers);
+  }
+
+  static Float32List _trimSilence(Float32List samples) {
+    const double threshold = 0.015;
+    int start = 0;
+    while (start < samples.length && samples[start].abs() < threshold) {
+      start++;
+    }
+    int end = samples.length - 1;
+    while (end > start && samples[end].abs() < threshold) {
+      end--;
+    }
+    if (start >= end) {
+      return samples;
+    }
+    final Float32List trimmed = Float32List(end - start + 1);
+    trimmed.setRange(0, trimmed.length, samples, start);
+    return trimmed;
   }
 
   Future<AudioTrigger?> findMatch(
     Float32List incomingBuffer,
     List<AudioTrigger> triggers,
   ) async {
+    _rollingHistory.addAll(incomingBuffer);
+    if (_rollingHistory.length > _maxHistorySamples) {
+      _rollingHistory.removeRange(
+        0,
+        _rollingHistory.length - _maxHistorySamples,
+      );
+    }
+
+    final Float32List history = Float32List.fromList(_rollingHistory);
+
     for (final AudioTrigger trigger in triggers) {
       if (!trigger.isEnabled) {
         continue;
@@ -55,13 +97,13 @@ class AudioMatcher {
       }
 
       final int n = triggerBuffer.length;
-      if (incomingBuffer.length < n) {
+      if (history.length < n) {
         continue;
       }
 
       final Float32List recentSamples = Float32List.sublistView(
-        incomingBuffer,
-        incomingBuffer.length - n,
+        history,
+        history.length - n,
       );
       final double score = _crossCorrelation(recentSamples, triggerBuffer);
       if (score > trigger.sensitivity) {
@@ -95,10 +137,11 @@ class AudioMatcher {
       return 0.0;
     }
 
-    return dotProduct / (normA * normB);
+    return (dotProduct / (normA * normB)).abs();
   }
 
   void dispose() {
     _triggerBuffers.clear();
+    _rollingHistory.clear();
   }
 }

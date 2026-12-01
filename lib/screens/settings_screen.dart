@@ -58,9 +58,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     appConfig.pauseAudio = _pauseAudio;
     appConfig.controlVolume = _controlVolume;
     appConfig.targetVolume = _targetVolume;
-    appConfig.audioSourceIds
-      ..clear()
-      ..addAll(_audioSourceIds);
+    appConfig.audioSourceIds = _audioSourceIds;
 
     await appConfig.saveToPrefs();
 

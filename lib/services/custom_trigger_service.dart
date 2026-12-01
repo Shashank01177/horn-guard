@@ -70,19 +70,21 @@ class CustomTriggerService extends ChangeNotifier {
     final tempId = const Uuid().v4();
     final recordingPath = '${tempDir.path}/$tempId.aac';
 
-    _currentRecordingPath = recordingPath;
+    _currentRecordingPath = recordingPath.replaceAll('.aac', '.wav');
     _pendingTrigger = AudioTrigger(
       id: tempId,
       name: name,
       description: description,
-      filePath: recordingPath,
+      audioFilePath: _currentRecordingPath!,
       isEnabled: true,
       createdAt: DateTime.now(),
     );
 
     await _recorder.startRecorder(
-      toFile: recordingPath,
-      codec: Codec.aacADTS,
+      toFile: _currentRecordingPath,
+      codec: Codec.pcm16WAV,
+      sampleRate: 16000,
+      numChannels: 1,
     );
 
     _isRecording = true;
@@ -109,7 +111,7 @@ class CustomTriggerService extends ChangeNotifier {
 
     final documentsDir = await getApplicationDocumentsDirectory();
     final id = const Uuid().v4();
-    final destinationPath = '${documentsDir.path}/$id.aac';
+    final destinationPath = '${documentsDir.path}/$id.wav';
 
     final tempFile = File(recordingPath);
     if (await tempFile.exists()) {
@@ -125,7 +127,7 @@ class CustomTriggerService extends ChangeNotifier {
       id: id,
       name: pending.name,
       description: pending.description,
-      filePath: destinationPath,
+      audioFilePath: destinationPath,
       isEnabled: true,
       createdAt: DateTime.now(),
     );
@@ -143,7 +145,7 @@ class CustomTriggerService extends ChangeNotifier {
     }
 
     final trigger = _triggers[index];
-    final file = File(trigger.filePath);
+    final file = File(trigger.audioFilePath);
     if (await file.exists()) {
       await file.delete();
     }
@@ -160,6 +162,17 @@ class CustomTriggerService extends ChangeNotifier {
     }
 
     _triggers[index] = _triggers[index].copyWith(isEnabled: enabled);
+    await saveTriggers();
+    notifyListeners();
+  }
+
+  Future<void> updateTrigger(AudioTrigger updated) async {
+    final index = _triggers.indexWhere((t) => t.id == updated.id);
+    if (index == -1) {
+      return;
+    }
+
+    _triggers[index] = updated;
     await saveTriggers();
     notifyListeners();
   }

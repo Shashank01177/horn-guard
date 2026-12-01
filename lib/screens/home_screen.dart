@@ -1,9 +1,9 @@
-import 'dart:isolate';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:provider/provider.dart';
 
+import '../services/audio_controller.dart';
 import '../services/background_service.dart';
 import '../services/custom_trigger_service.dart';
 import '../widgets/horn_indicator.dart';
@@ -17,46 +17,67 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final AudioController _audioController = AudioController();
   bool _isListening = false;
   String? _lastTriggerName;
+  String? _lastReason;
   DateTime? _lastTriggerTime;
   bool _isMediaPaused = false;
-  ReceivePort? _receivePort;
 
   @override
   void initState() {
     super.initState();
-    _registerReceivePort();
+    FlutterForegroundTask.addTaskDataCallback(_onReceiveTaskData);
+    _syncServiceState();
   }
 
-  void _registerReceivePort() {
-    _receivePort = FlutterForegroundTask.receivePort;
-    _receivePort?.listen((data) {
-      if (data is Map && mounted) {
-        setState(() {
-          _lastTriggerName = data['name']?.toString() ?? 'Horn';
-          _lastTriggerTime = DateTime.now();
-          _isMediaPaused = true;
-        });
-      }
-    });
+  Future<void> _syncServiceState() async {
+    final running = await FlutterForegroundTask.isRunningService;
+    if (mounted) {
+      setState(() {
+        _isListening = running;
+      });
+    }
+  }
+
+  void _onReceiveTaskData(Object data) {
+    if (data is Map && mounted) {
+      final reason = data['reason']?.toString() ?? 'Sound detected';
+      _audioController.pauseMediaPlayback(reason);
+      setState(() {
+        _lastTriggerName = data['name']?.toString() ?? 'Horn';
+        _lastReason = reason;
+        _lastTriggerTime = DateTime.now();
+        _isMediaPaused = true;
+      });
+    }
   }
 
   @override
   void dispose() {
-    _receivePort?.close();
+    FlutterForegroundTask.removeTaskDataCallback(_onReceiveTaskData);
     super.dispose();
   }
 
   Future<void> _toggleListening() async {
     if (_isListening) {
       await BackgroundService.stopService();
-    } else {
-      await BackgroundService.startService();
+      if (!mounted) return;
+      setState(() {
+        _isListening = false;
+      });
+      return;
     }
+
+    await Permission.microphone.request();
+    await Permission.notification.request();
+    await FlutterForegroundTask.requestIgnoreBatteryOptimization();
+
+    await BackgroundService.startService();
     if (!mounted) return;
     setState(() {
-      _isListening = !_isListening;
+      _isListening = true;
+      _isMediaPaused = false;
     });
   }
 
@@ -69,16 +90,18 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             IconButton(
               icon: const Icon(Icons.tune),
+              tooltip: 'Custom Audio Triggers',
               onPressed: () => Navigator.pushNamed(context, '/triggers'),
             ),
             IconButton(
               icon: const Icon(Icons.settings),
+              tooltip: 'Settings',
               onPressed: () => Navigator.pushNamed(context, '/settings'),
             ),
           ],
         ),
         body: Center(
-          child: Padding(
+          child: SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -91,9 +114,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 24),
                 StatusCard(
                   isListening: _isListening,
+                  lastDetected: _lastTriggerTime,
                   lastDetectedName: _lastTriggerName,
-                  lastDetectedTime: _lastTriggerTime,
-                  isMediaPaused: _isMediaPaused,
+                  lastReason: _lastReason,
+                  isAudioPaused: _isMediaPaused,
                 ),
                 const SizedBox(height: 16),
                 Consumer<CustomTriggerService>(
@@ -102,7 +126,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         .where((trigger) => trigger.isEnabled)
                         .toList();
                     if (enabledTriggers.isEmpty) {
-                      return const SizedBox.shrink();
+                      return OutlinedButton.icon(
+                        onPressed: () =>
+                            Navigator.pushNamed(context, '/triggers'),
+                        icon: const Icon(Icons.mic),
+                        label: const Text('Record Custom Audio Trigger'),
+                      );
                     }
                     return Wrap(
                       spacing: 8,
@@ -111,6 +140,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       children: enabledTriggers
                           .map(
                             (trigger) => Chip(
+                              avatar: const Icon(Icons.mic, size: 16),
                               label: Text(
                                 trigger.name,
                                 style: const TextStyle(fontSize: 12),
@@ -128,9 +158,10 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
         ),
-        floatingActionButton: FloatingActionButton(
+        floatingActionButton: FloatingActionButton.extended(
           onPressed: _toggleListening,
-          child: Icon(_isListening ? Icons.stop : Icons.play_arrow),
+          icon: Icon(_isListening ? Icons.stop : Icons.play_arrow),
+          label: Text(_isListening ? 'Stop Listening' : 'Start Listening'),
         ),
       ),
     );

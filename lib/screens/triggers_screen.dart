@@ -34,10 +34,17 @@ class _TriggersScreenState extends State<TriggersScreen> {
     return '$minutes:$secs';
   }
 
-  void _startRecording(
+  Future<void> _startRecording(
     CustomTriggerService service,
     StateSetter setSheetState,
-  ) {
+  ) async {
+    final name = _nameController.text.trim().isEmpty
+        ? 'Custom Audio ${service.triggers.length + 1}'
+        : _nameController.text.trim();
+    final reason = _descController.text.trim().isEmpty
+        ? '$name detected'
+        : _descController.text.trim();
+
     _timer?.cancel();
     setState(() {
       _isRecording = true;
@@ -45,7 +52,18 @@ class _TriggersScreenState extends State<TriggersScreen> {
     });
     setSheetState(() {});
 
-    service.startRecording();
+    try {
+      await service.startRecording(name, reason);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isRecording = false);
+        setSheetState(() {});
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Could not start recording: $e')),
+        );
+      }
+      return;
+    }
 
     _timer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) {
@@ -116,7 +134,8 @@ class _TriggersScreenState extends State<TriggersScreen> {
                     controller: _nameController,
                     enabled: !_isRecording,
                     decoration: const InputDecoration(
-                      labelText: 'Trigger Name',
+                      labelText: 'Audio Name',
+                      hintText: 'e.g., Mom calling my name',
                       border: OutlineInputBorder(),
                     ),
                   ),
@@ -126,7 +145,8 @@ class _TriggersScreenState extends State<TriggersScreen> {
                     enabled: !_isRecording,
                     maxLines: 2,
                     decoration: const InputDecoration(
-                      labelText: 'Description',
+                      labelText: 'Reason / Notification Message',
+                      hintText: 'e.g., Mom is calling you!',
                       border: OutlineInputBorder(),
                     ),
                   ),

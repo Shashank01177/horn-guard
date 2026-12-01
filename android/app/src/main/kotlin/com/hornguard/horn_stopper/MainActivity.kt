@@ -59,11 +59,11 @@ class MainActivity : FlutterActivity() {
               @Suppress("DEPRECATION")
               am.abandonAudioFocus(null)
             }
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            sendMediaKey(am, KeyEvent.KEYCODE_MEDIA_PAUSE)
             result.success(true)
           }
           "resumeMedia" -> {
-            sendMediaKey(KeyEvent.KEYCODE_MEDIA_PLAY)
+            sendMediaKey(am, KeyEvent.KEYCODE_MEDIA_PLAY)
             result.success(true)
           }
           else -> result.notImplemented()
@@ -71,11 +71,16 @@ class MainActivity : FlutterActivity() {
       }
   }
 
-  private fun sendMediaKey(keyCode: Int) {
+  private fun sendMediaKey(am: AudioManager, keyCode: Int) {
+    val downEvent = KeyEvent(KeyEvent.ACTION_DOWN, keyCode)
+    val upEvent = KeyEvent(KeyEvent.ACTION_UP, keyCode)
+    am.dispatchMediaKeyEvent(downEvent)
+    am.dispatchMediaKeyEvent(upEvent)
+
     val down = Intent(Intent.ACTION_MEDIA_BUTTON)
-      .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_DOWN, keyCode))
+      .putExtra(Intent.EXTRA_KEY_EVENT, downEvent)
     val up = Intent(Intent.ACTION_MEDIA_BUTTON)
-      .putExtra(Intent.EXTRA_KEY_EVENT, KeyEvent(KeyEvent.ACTION_UP, keyCode))
+      .putExtra(Intent.EXTRA_KEY_EVENT, upEvent)
     sendOrderedBroadcast(down, null)
     sendOrderedBroadcast(up, null)
   }
