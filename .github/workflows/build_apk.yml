@@ -31,14 +31,14 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.3'
+          gradle-version: '8.10.2'
 
       - name: Ensure Gradle wrapper exists
         run: |
           if [ ! -f android/gradle/wrapper/gradle-wrapper.jar ] || [ ! -f android/gradlew ]; then
             mkdir -p /tmp/gw
             touch /tmp/gw/settings.gradle
-            (cd /tmp/gw && gradle wrapper --gradle-version 8.3)
+            (cd /tmp/gw && gradle wrapper --gradle-version 8.10.2)
             mkdir -p android/gradle/wrapper
             cp /tmp/gw/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
             cp /tmp/gw/gradlew android/gradlew
