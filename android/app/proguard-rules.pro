@@ -5,4 +5,7 @@
 -keep class io.flutter.** { *; }
 -keep class io.flutter.plugins.** { *; }
 -dontwarn io.flutter.embedding.**
+-dontwarn com.google.android.play.core.**
+-dontwarn org.tensorflow.lite.gpu.**
+-keep class org.tensorflow.lite.** { *; }
 -keep class com.hornguard.** { *; }
