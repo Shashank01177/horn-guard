@@ -275,7 +275,10 @@ class _TriggersScreenState extends State<TriggersScreen> {
             padding: const EdgeInsets.all(16),
             itemCount: triggers.length,
             itemBuilder: (context, index) {
-              return TriggerCard(trigger: triggers[index]);
+              return TriggerCard(
+                trigger: triggers[index],
+                service: service,
+              );
             },
           );
         },

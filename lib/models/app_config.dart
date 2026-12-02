@@ -156,6 +156,12 @@ class AppConfig extends ChangeNotifier {
     return AppConfig();
   }
 
+  /// Loads saved preferences into this [AppConfig] instance and notifies listeners.
+  Future<void> load() async {
+    final loaded = await loadFromPrefs();
+    updateFrom(loaded);
+  }
+
   /// Persists the current configuration to [SharedPreferences].
   Future<bool> saveToPrefs() async {
     final prefs = await SharedPreferences.getInstance();

@@ -10,8 +10,8 @@ class MicrophoneService {
   static const int bufferSize = 15600;
 
   final FlutterSoundRecorder _recorder = FlutterSoundRecorder();
-  StreamController<Food>? _audioStreamController;
-  StreamSubscription<Food>? _audioStreamSubscription;
+  StreamController<Uint8List>? _audioStreamController;
+  StreamSubscription<Uint8List>? _audioStreamSubscription;
 
   final Float32List _accumulator = Float32List(bufferSize);
   int _accumulatorIndex = 0;
@@ -37,13 +37,11 @@ class MicrophoneService {
     _accumulatorIndex = 0;
     _pendingByte = null;
 
-    final controller = StreamController<Food>();
+    final controller = StreamController<Uint8List>();
     _audioStreamController = controller;
     _audioStreamSubscription = controller.stream.listen(
-      (Food food) {
-        if (food is FoodData && food.data != null) {
-          _processAudioBytes(food.data!, onBuffer);
-        }
+      (Uint8List bytes) {
+        _processAudioBytes(bytes, onBuffer);
       },
       onError: (Object error, StackTrace stackTrace) {
         // Prevent unhandled stream errors from crashing the isolate.

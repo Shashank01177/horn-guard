@@ -14,7 +14,7 @@ class HornGuardApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: [
-        ChangeNotifierProvider(create: (_) => AppConfig()..loadFromPrefs()),
+        ChangeNotifierProvider(create: (_) => AppConfig()..load()),
         ChangeNotifierProvider(create: (_) => CustomTriggerService()..loadTriggers()),
       ],
       child: MaterialApp(
